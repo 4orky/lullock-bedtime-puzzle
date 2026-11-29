@@ -1,117 +1,84 @@
-// The three rings of the lock: their angles, their glyphs, and the slow,
-// damped way they turn and settle. A ring never spins fast and never snaps
-// suddenly; it eases home when it is close, and then it rests.
-import {
-  DRAG_EASE,
-  GLYPH_KINDS,
-  KEY_STEP_DEGREES,
-  MAX_TURN_DEGREES_PER_FRAME,
-  RING_RADII,
-  SNAP_DEGREES,
-  TARGET_KIND,
-} from './config.js';
-
-const TAU = Math.PI * 2;
-const STEP = TAU / GLYPH_KINDS.length;
-
-function wrapAngle(angle) {
-  let a = angle % TAU;
-  if (a > Math.PI) a -= TAU;
-  if (a < -Math.PI) a += TAU;
-  return a;
-}
-
-function degreesToRadians(degrees) {
-  return (degrees * Math.PI) / 180;
-}
-
-export function makeRings(random) {
-  return RING_RADII.map((radius, index) => {
-    const targetKind = TARGET_KIND[index];
-    // Start each ring turned away from its answer by a wide, gentle margin.
-    let start = random() * TAU;
-    const targetAngle = -Math.PI / 2 - GLYPH_KINDS.indexOf(targetKind) * STEP;
-    while (Math.abs(wrapAngle(start - targetAngle)) < degreesToRadians(55)) {
-      start = random() * TAU;
-    }
-    return {
-      index,
-      radius,
-      kinds: [...GLYPH_KINDS],
-      targetKind,
-      targetAngle,
-      angle: start,
-      resting: start,
-      settled: false,
-      glow: 0,
-      previousAngle: start,
-    };
-  });
-}
-
-/** Turn a ring toward `delta` radians, capped so the turn stays gentle. */
-export function nudgeRing(ring, delta) {
-  if (ring.settled) return;
-  const cap = degreesToRadians(MAX_TURN_DEGREES_PER_FRAME);
-  const capped = Math.min(cap, Math.max(-cap, delta));
-  ring.resting = wrapAngle(ring.resting + capped);
-}
-
-/** Ease every ring toward where the player's hands left it; settle the close ones. */
-export function stepRings(rings, onSettled) {
-  for (const ring of rings) {
-    if (ring.settled) {
-      ring.glow = Math.min(1, ring.glow + 0.02);
-      continue;
-    }
-    const gap = wrapAngle(ring.resting - ring.angle);
-    ring.angle = wrapAngle(ring.angle + gap * DRAG_EASE);
-    // A ring settles when its glyph is home and the ring itself is moving
-    // slowly — a slow hand is caught, a fast fling sails straight past.
-    const moved = Math.abs(wrapAngle(ring.angle - ring.previousAngle));
-    ring.previousAngle = ring.angle;
-    const home = wrapAngle(ring.targetAngle - ring.angle);
-    if (Math.abs(home) < degreesToRadians(SNAP_DEGREES) && moved < degreesToRadians(2)) {
-      ring.angle = ring.targetAngle;
-      ring.resting = ring.targetAngle;
-      ring.settled = true;
-      ring.glow = 0.4;
-      onSettled(ring.index);
-    }
-  }
-}
-
-/** Which ring, if any, lies under a point at this distance from the centre. */
-export function ringAtDistance(rings, distance) {
-  let best = null;
-  let bestGap = Infinity;
-  for (const ring of rings) {
-    const gap = Math.abs(distance - ring.radius);
-    if (gap < bestGap) {
-      bestGap = gap;
-      best = ring;
-    }
-  }
-  return bestGap <= 34 ? best : null;
-}
-
-export function keyStep(ring, direction) {
-  nudgeRing(ring, direction * degreesToRadians(KEY_STEP_DEGREES));
-}
-
-/** Smooth progress: settled rings count whole, a near ring counts in part. */
-export function settleProgress(rings) {
-  let total = 0;
-  for (const ring of rings) {
-    if (ring.settled) {
-      total += 1;
-      continue;
-    }
-    const home = Math.abs(wrapAngle(ring.targetAngle - ring.angle));
-    const closeness = 1 - Math.min(1, home / (Math.PI / 2));
-    total += closeness * closeness * 0.25;
-  }
-  return total / rings.length;
-}
-
-export { STEP, TAU, wrapAngle };
+// The three hoops of the lock: their turns, their sigils, and the slow,
+// damped way they move and come to rest. A hoop never spins fast and never
+// snaps suddenly; it eases home when it is close, and then it stays put.
+// A fast fling sails straight past home — only a slow hand is caught.
+import { EASE, HOME_SIGIL, HOOP_RADII, KEY_ARC, SETTLE_ARC, SIGILS, SLOW_HAND_ARC, TURN_CAP } from './config.js';
+const TAU = 2 * Math.PI;
+const SLOT_ARC = TAU / SIGILS.length;
+const START_CLEARANCE_DEGREES = 55;
+const PICK_RADIUS = 34;
+function foldAngle(angle) {
+	let folded = angle % TAU;
+	if (folded > Math.PI) { folded -= TAU; } // foldAngle
+	if (folded < -Math.PI) { folded += TAU; } // foldAngle
+	return folded;
+} // foldAngle
+function toRadians(degrees) {
+	return (degrees * Math.PI) / 180;
+} // toRadians
+export function buildHoops(random) {
+	return HOOP_RADII.map((radius, slot) => {
+		const homeSigil = HOME_SIGIL[slot];
+		const homeAngle = -Math.PI / 2 - SIGILS.indexOf(homeSigil) * SLOT_ARC;
+		let opening = random() * TAU;
+		while (Math.abs(foldAngle(opening - homeAngle)) < toRadians(START_CLEARANCE_DEGREES)) { opening = random() * TAU; } // buildHoops
+		return { slot, radius, sigils: [...SIGILS], homeSigil, homeAngle, turn: opening, rest: opening, home: false, shine: 0, lastTurn: opening };
+	});
+} // buildHoops
+export function turnHoop(hoop, delta) {
+	if (hoop.home) { return; } // turnHoop
+	const cap = toRadians(TURN_CAP);
+	const capped = Math.min(cap, Math.max(-cap, delta));
+	hoop.rest = foldAngle(hoop.rest + capped);
+} // turnHoop
+export function advanceHoops(hoops, onRest) {
+	for (const hoop of hoops) {
+		if (hoop.home) {
+			hoop.shine = Math.min(1, hoop.shine + 0.02);
+			continue;
+		} // advanceHoops
+		const gap = foldAngle(hoop.rest - hoop.turn);
+		hoop.turn = foldAngle(hoop.turn + gap * EASE);
+		const moved = Math.abs(foldAngle(hoop.turn - hoop.lastTurn));
+		hoop.lastTurn = hoop.turn;
+		const wayHome = foldAngle(hoop.homeAngle - hoop.turn);
+		const nearEnough = Math.abs(wayHome) < toRadians(SETTLE_ARC);
+		const slowEnough = moved < toRadians(SLOW_HAND_ARC);
+		if (nearEnough && slowEnough) {
+			hoop.turn = hoop.homeAngle;
+			hoop.rest = hoop.homeAngle;
+			hoop.home = true;
+			hoop.shine = 0.4;
+			onRest(hoop.slot);
+		} // advanceHoops
+	} // advanceHoops
+} // advanceHoops
+export function hoopNear(hoops, distance) {
+	let closest = null;
+	let closestGap = Infinity;
+	for (const hoop of hoops) {
+		const gap = Math.abs(distance - hoop.radius);
+		if (gap < closestGap) {
+			closestGap = gap;
+			closest = hoop;
+		} // hoopNear
+	} // hoopNear
+	return closestGap <= PICK_RADIUS ? closest : null;
+} // hoopNear
+export function keyTurn(hoop, direction) {
+	turnHoop(hoop, direction * toRadians(KEY_ARC));
+} // keyTurn
+export function restProgress(hoops) {
+	let total = 0;
+	for (const hoop of hoops) {
+		if (hoop.home) {
+			total += 1;
+			continue;
+		} // restProgress
+		const wayHome = Math.abs(foldAngle(hoop.homeAngle - hoop.turn));
+		const nearness = 1 - Math.min(1, wayHome / (Math.PI / 2));
+		total += nearness * nearness * 0.25;
+	} // restProgress
+	return total / hoops.length;
+} // restProgress
+export { SLOT_ARC, TAU, foldAngle };

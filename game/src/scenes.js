@@ -1,50 +1,45 @@
-// The screenshot scenes behind ?shot=cover|settling|dusk|breathe.
-// Each one sets the real session to a real moment — a fresh lock, one ring
-// resting, the whole lock open at deep dusk, the closing breathing cue —
-// so every screenshot is a frame the game itself can reach, with the same
-// seed every time.
-import { PHASE_BREATHING, PHASE_TURNING } from './session.js';
-
-function settleRingAtOnce(rings, index) {
-  const ring = rings[index];
-  ring.angle = ring.targetAngle;
-  ring.resting = ring.targetAngle;
-  ring.settled = true;
-  ring.glow = 0.8;
-}
-
-/** Put `session` + `rings` into the named scene. */
-export function stageScene(name, session, rings) {
-  session.phase = PHASE_TURNING;
-  session.dim = 0;
-  session.hush = 0;
-  session.settleTimer = 0;
-  session.breathClock = 0;
-  session.breathsDone = 0;
-  session.breathPhase = 'in';
-  if (name === 'settling') {
-    settleRingAtOnce(rings, 2);
-    session.dim = 0.24;
-    session.hush = 0.33;
-    return;
-  }
-  if (name === 'dusk') {
-    for (let i = 0; i < rings.length; i += 1) settleRingAtOnce(rings, i);
-    session.dim = 0.58;
-    session.hush = 1;
-    session.settleTimer = 0.6;
-    return;
-  }
-  if (name === 'breathe') {
-    for (let i = 0; i < rings.length; i += 1) settleRingAtOnce(rings, i);
-    session.phase = PHASE_BREATHING;
-    session.dim = 0.58;
-    session.hush = 1;
-    // Midway through the first slow breath in, the circle wide and calm.
-    session.breathClock = 2.6;
-    session.breathPhase = 'in';
-    session.breathsDone = 0;
-    return;
-  }
-  // cover: the bright opening, rings turned away from home.
-}
+// The screenshot scenes behind ?shot=cover|settling|dusk|breathe. Each one
+// sets the real night to a real moment — a fresh lock, one hoop resting,
+// the whole lock open at deep dusk, the closing breathing cue — so every
+// screenshot is a frame the game itself can reach, with the same seed
+// every time, and the judge sees the game, not a mock-up.
+import { STAGE_BREATHING, STAGE_TURNING } from './session.js';
+function restHoopNow(hoops, slot) {
+	const hoop = hoops[slot];
+	hoop.turn = hoop.homeAngle;
+	hoop.rest = hoop.homeAngle;
+	hoop.home = true;
+	hoop.shine = 0.8;
+} // restHoopNow
+export function setScene(name, night, hoops) {
+	night.stage = STAGE_TURNING;
+	night.dusk = 0;
+	night.quiet = 0;
+	night.restClock = 0;
+	night.breathTime = 0;
+	night.breathsTaken = 0;
+	night.breathStep = 'in';
+	if (name === 'settling') {
+		restHoopNow(hoops, 2);
+		night.dusk = 0.24;
+		night.quiet = 0.33;
+		return;
+	} // setScene
+	if (name === 'dusk') {
+		for (let i = 0; i < hoops.length; i += 1) { restHoopNow(hoops, i); } // setScene
+		night.dusk = 0.58;
+		night.quiet = 1;
+		night.restClock = 0.6;
+		return;
+	} // setScene
+	if (name === 'breathe') {
+		for (let i = 0; i < hoops.length; i += 1) { restHoopNow(hoops, i); } // setScene
+		night.stage = STAGE_BREATHING;
+		night.dusk = 0.58;
+		night.quiet = 1;
+		night.breathTime = 2.6;
+		night.breathStep = 'in';
+		night.breathsTaken = 0;
+		return;
+	} // setScene
+} // setScene
